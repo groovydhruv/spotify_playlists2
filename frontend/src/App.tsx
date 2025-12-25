@@ -33,6 +33,7 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [likedMessage, setLikedMessage] = useState<string | null>(null);
+  const [savingPlaylistId, setSavingPlaylistId] = useState<string | null>(null);
 
   // Fetch playlists on mount
   useEffect(() => {
@@ -53,20 +54,33 @@ function App() {
   };
 
   const handleLike = async (id: string) => {
+    // Prevent double-clicks while request is in flight
+    if (savingPlaylistId) return;
+    
     try {
+      setSavingPlaylistId(id);
       const response = await likePlaylist(id);
       // Log the response to console
       console.log("Like response:", response);
       
+      // Update local state immutably with the server response
+      setPlaylists(prevPlaylists => 
+        prevPlaylists.map(playlist => 
+          playlist.id === response.playlist_id
+            ? { ...playlist, like_count: response.like_count }
+            : playlist
+        )
+      );
+      
       // Show a brief "Saved" message
       setLikedMessage("Saved");
       setTimeout(() => setLikedMessage(null), 2000);
-      
-      
-      // Note: The like_count on screen will remain unchanged until manual refetch
     } catch (err) {
       console.error("Failed to like playlist:", err);
       setError(err instanceof Error ? err.message : "Failed to like playlist");
+    } finally {
+      // Always clear saving state, even on error
+      setSavingPlaylistId(null);
     }
   };
 
@@ -154,10 +168,10 @@ function App() {
               <button
                 onClick={() => handleLike(playlist.id)}
                 className="btn-like"
-                disabled={loading}
+                disabled={loading || savingPlaylistId === playlist.id}
               >
                 <span className="btn-like-icon">❤️</span>
-                <span>Like</span>
+                <span>{savingPlaylistId === playlist.id ? "Saving..." : "Like"}</span>
               </button>
             </div>
           ))}
